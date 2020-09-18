@@ -4,9 +4,11 @@ import static net.pincette.util.Array.append;
 
 import java.io.File;
 import java.net.URL;
+import java.util.function.Consumer;
 import org.apache.fop.apps.FOPException;
 import org.apache.fop.apps.FOUserAgent;
 import org.apache.fop.cli.CommandLineOptions;
+import org.apache.fop.events.Event;
 
 /**
  * FOP specific configuration parameters.
@@ -17,6 +19,7 @@ public class ConfigurationFOP {
   private FOUserAgent agent;
   private File configFile;
   private URL configUrl;
+  private Consumer<Event> eventListener;
   private String format;
   private File outputFile;
 
@@ -84,6 +87,14 @@ public class ConfigurationFOP {
     this.configUrl = configUrl;
   }
 
+  public Consumer<Event> getEventListener() {
+    return eventListener;
+  }
+
+  public void setEventListener(final Consumer<Event> eventListener) {
+    this.eventListener = eventListener;
+  }
+
   /** @see ConfigurationFOP#setFormat */
   public String getFormat() {
     return format != null ? format : "application/pdf";
@@ -105,11 +116,12 @@ public class ConfigurationFOP {
   }
 
   private static class FopCommandLine extends CommandLineOptions {
-
+    @Override
     public FOUserAgent getFOUserAgent() {
       return super.getFOUserAgent();
     }
 
+    @Override
     public String getOutputFormat() throws FOPException {
       return super.getOutputFormat();
     }

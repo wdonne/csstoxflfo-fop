@@ -21,10 +21,10 @@ import net.pincette.csstoxslfo.CSSToXSLFOFilter;
 import net.pincette.csstoxslfo.Configuration;
 import net.pincette.util.Util.GeneralException;
 import net.pincette.xml.sax.ProtectEventHandlerFilter;
-import org.apache.avalon.framework.configuration.DefaultConfigurationBuilder;
 import org.apache.fop.apps.FOUserAgent;
 import org.apache.fop.apps.FopFactory;
 import org.apache.fop.apps.FopFactoryBuilder;
+import org.apache.fop.configuration.DefaultConfigurationBuilder;
 import org.apache.xmlgraphics.io.Resource;
 import org.apache.xmlgraphics.io.ResourceResolver;
 import org.xml.sax.InputSource;
@@ -182,19 +182,28 @@ public class CSSToFOP {
       } else {
         if (configurationFOP.getConfigUrl() != null) {
           builder.setConfiguration(
-              new DefaultConfigurationBuilder().build(configurationFOP.getConfigUrl().toString()));
+              new DefaultConfigurationBuilder()
+                  .build(configurationFOP.getConfigUrl().openStream()));
         }
       }
 
       final FopFactory factory = builder.build();
+      final FOUserAgent agent =
+          configurationFOP.getAgent() != null
+              ? configurationFOP.getAgent()
+              : factory.newFOUserAgent();
+
+      if (configurationFOP.getEventListener() != null) {
+        agent
+            .getEventBroadcaster()
+            .addEventListener(e -> configurationFOP.getEventListener().accept(e));
+      }
 
       filter.setContentHandler(
           factory
               .newFop(
                   configurationFOP.getFormat(),
-                  configurationFOP.getAgent() != null
-                      ? configurationFOP.getAgent()
-                      : factory.newFOUserAgent(),
+                  agent,
                   configurationFOP.getOutputFile() != null
                       ? new FileOutputStream(configurationFOP.getOutputFile())
                       : out)
