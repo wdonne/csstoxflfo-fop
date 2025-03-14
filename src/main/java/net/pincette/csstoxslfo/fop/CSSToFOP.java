@@ -1,145 +1,86 @@
 package net.pincette.csstoxslfo.fop;
 
+import static java.util.Arrays.stream;
+import static java.util.Optional.ofNullable;
 import static java.util.logging.Logger.getGlobal;
 import static net.pincette.csstoxslfo.Util.addMerge;
 import static net.pincette.csstoxslfo.Util.createPreprocessorFilter;
 import static net.pincette.csstoxslfo.Util.createUrl;
 import static net.pincette.csstoxslfo.Util.printCommonUsage;
 import static net.pincette.csstoxslfo.Util.printUserAgentParameters;
+import static net.pincette.util.ImmutableBuilder.create;
+import static net.pincette.util.StreamUtil.tail;
+import static net.pincette.util.Util.printStackTrace;
+import static net.pincette.util.Util.tryToDoRethrow;
+import static net.pincette.util.Util.tryToGetRethrow;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URL;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
 import net.pincette.csstoxslfo.CSSToXSLFOFilter;
 import net.pincette.csstoxslfo.Configuration;
-import net.pincette.util.Util.GeneralException;
+import net.pincette.function.SideEffect;
 import net.pincette.xml.sax.ProtectEventHandlerFilter;
 import org.apache.fop.apps.FOUserAgent;
 import org.apache.fop.apps.FopFactory;
 import org.apache.fop.apps.FopFactoryBuilder;
+import org.apache.fop.configuration.DefaultConfiguration;
 import org.apache.fop.configuration.DefaultConfigurationBuilder;
-import org.apache.xmlgraphics.io.Resource;
-import org.apache.xmlgraphics.io.ResourceResolver;
+import org.xml.sax.ContentHandler;
 import org.xml.sax.InputSource;
 import org.xml.sax.XMLFilter;
 
 /**
  * Convenience class for the conversion from CSS to the new FOP XSL-FO formatter.
  *
- * @author Werner Donn\u00e9
+ * @author Werner Donné
  */
 public class CSSToFOP {
-  /** @see ConfigurationFOP#setFormat */
-  public static void convert(
-      final URL in, final OutputStream out, final URL userAgentStyleSheet, final String format)
-      throws IOException {
-    convert(
-        in.openStream(),
-        null,
-        out,
-        null,
-        userAgentStyleSheet,
-        null,
-        new HashMap<>(),
-        null,
-        format,
-        null,
-        false,
-        null);
+  private static FOUserAgent agent(
+      final ConfigurationFOP configurationFOP, final FopFactory factory) {
+    final FOUserAgent agent =
+        configurationFOP.getAgent() != null
+            ? configurationFOP.getAgent()
+            : factory.newFOUserAgent();
+
+    if (configurationFOP.getEventListener() != null) {
+      agent
+          .getEventBroadcaster()
+          .addEventListener(e -> configurationFOP.getEventListener().accept(e));
+    }
+
+    return agent;
   }
 
-  /** @see ConfigurationFOP#setFormat */
-  public static void convert(
-      final InputStream in, final InputStream data, final OutputStream out, final String format) {
-    convert(in, data, out, null, format);
+  private static URI baseUri(final ConfigurationFOP configurationFOP) {
+    return ofNullable(configurationFOP.getConfigUrl())
+        .flatMap(u -> tryToGetRethrow(u::toURI))
+        .orElseGet(
+            () ->
+                ofNullable(configurationFOP.getConfigFile())
+                    .map(File::toURI)
+                    .orElseGet(() -> new File(".").toURI()));
   }
 
-  /** @see ConfigurationFOP#setFormat */
-  public static void convert(
-      final InputStream in,
-      final InputStream data,
-      final OutputStream out,
-      final URL userAgentStyleSheet,
-      final String format) {
-    convert(
-        in,
-        data,
-        out,
-        null,
-        userAgentStyleSheet,
-        null,
-        new HashMap<>(),
-        null,
-        format,
-        null,
-        false,
-        null);
-  }
-
-  /** @see ConfigurationFOP#setFormat */
-  public static void convert(
-      final InputStream in,
-      final InputStream data,
-      final OutputStream out,
-      final URL baseUrl,
-      final URL userAgentStyleSheet,
-      final URL catalog,
-      final Map<String, String> userAgentParameters,
-      final URL[] preprocessors,
-      final String format,
-      final File configFile,
-      final boolean validate) {
-    convert(
-        in,
-        data,
-        out,
-        baseUrl,
-        userAgentStyleSheet,
-        catalog,
-        userAgentParameters,
-        preprocessors,
-        format,
-        configFile,
-        validate,
-        null);
-  }
-
-  /** @see ConfigurationFOP#setFormat */
-  public static void convert(
-      final InputStream in,
-      final InputStream data,
-      final OutputStream out,
-      final URL baseUrl,
-      final URL userAgentStyleSheet,
-      final URL catalog,
-      final Map<String, String> userAgentParameters,
-      final URL[] preprocessors,
-      final String format,
-      final File configFile,
-      final boolean validate,
-      final FOUserAgent agent) {
-    final Configuration configuration = new Configuration();
-    final ConfigurationFOP configurationFOP = new ConfigurationFOP();
-
-    configuration.setBaseUrl(baseUrl);
-    configuration.setUserAgentStyleSheet(userAgentStyleSheet);
-    configuration.setCatalog(catalog);
-    configuration.setParameters(userAgentParameters);
-    configuration.setPreprocessors(preprocessors);
-    configuration.setValidationMode(validate);
-
-    configurationFOP.setFormat(format);
-    configurationFOP.setConfigFile(configFile);
-    configurationFOP.setAgent(agent);
-
-    convert(in, data, out, configuration, configurationFOP);
+  private static Optional<DefaultConfiguration> configuration(
+      final ConfigurationFOP configurationFOP) {
+    return ofNullable(configurationFOP.getConfigUrl())
+        .flatMap(u -> tryToGetRethrow(u::openStream))
+        .flatMap(s -> tryToGetRethrow(() -> new DefaultConfigurationBuilder().build(s)))
+        .or(
+            () ->
+                ofNullable(configurationFOP.getConfigFile())
+                    .flatMap(
+                        file ->
+                            tryToGetRethrow(
+                                () -> new DefaultConfigurationBuilder().buildFromFile(file))));
   }
 
   /**
@@ -152,89 +93,88 @@ public class CSSToFOP {
       final OutputStream out,
       final Configuration configuration,
       final ConfigurationFOP configurationFOP) {
-    try {
-      XMLFilter parent = new ProtectEventHandlerFilter(true, true, addMerge(data, configuration));
+    convert(in, data, out, configuration, configurationFOP, factory(configurationFOP));
+  }
 
-      if (configuration.getPreprocessors() != null) {
-        parent = createPreprocessorFilter(configuration.getPreprocessors(), parent);
-      }
+  private static Optional<ContentHandler> contentHandler(
+      final OutputStream out, final ConfigurationFOP configurationFOP, final FopFactory factory) {
+    return tryToGetRethrow(
+            () ->
+                factory.newFop(
+                    configurationFOP.getFormat(),
+                    agent(configurationFOP, factory),
+                    output(out, configurationFOP)))
+        .flatMap(fop -> tryToGetRethrow(fop::getDefaultHandler))
+        .map(ContentHandler.class::cast);
+  }
 
-      final XMLFilter filter =
-          new CSSToXSLFOFilter(
-              configuration, parent, System.getProperty("net.pincette.csstoxslfo.debug") != null);
+  public static void convert(
+      final InputStream in,
+      final InputStream data,
+      final OutputStream out,
+      final Configuration configuration,
+      final ConfigurationFOP configurationFOP,
+      final FopFactory factory) {
+    filter(data, configuration)
+        .flatMap(
+            filter ->
+                contentHandler(out, configurationFOP, factory)
+                    .map(
+                        c ->
+                            SideEffect.<XMLFilter>run(() -> filter.setContentHandler(c))
+                                .andThenGet(() -> filter)))
+        .ifPresent(filter -> tryToDoRethrow(() -> filter.parse(source(in, configuration))));
+  }
 
-      final InputSource source = new InputSource(in);
+  public static FopFactory factory(final ConfigurationFOP configurationFOP) {
+    return create(() -> new FopFactoryBuilder(baseUri(configurationFOP)))
+        .updateIf(() -> configuration(configurationFOP), FopFactoryBuilder::setConfiguration)
+        .build()
+        .build();
+  }
 
-      if (configuration.getHtml()) {
-        source.setEncoding("UTF-8");
-      }
+  private static Optional<XMLFilter> filter(
+      final InputStream data, final Configuration configuration) {
+    return tryToGetRethrow(() -> addMerge(data, configuration))
+        .map(reader -> new ProtectEventHandlerFilter(true, true, reader))
+        .map(parent -> preprocessor(parent, configuration))
+        .flatMap(
+            parent ->
+                tryToGetRethrow(
+                    () ->
+                        new CSSToXSLFOFilter(
+                            configuration,
+                            parent,
+                            System.getProperty("net.pincette.csstoxslfo.debug") != null)));
+  }
 
-      if (configuration.getBaseUrl() != null) {
-        source.setSystemId(configuration.getBaseUrl().toString());
-      }
+  private static String[] fopOptions(final String[] args) {
+    return tail(stream(args).dropWhile(CSSToFOP::notFop)).toArray(String[]::new);
+  }
 
-      final FopFactoryBuilder builder =
-          new FopFactoryBuilder(new File(".").toURI(), new CustomResolver());
-
-      if (configurationFOP.getConfigFile() != null) {
-        builder.setConfiguration(
-            new DefaultConfigurationBuilder().buildFromFile(configurationFOP.getConfigFile()));
-      } else {
-        if (configurationFOP.getConfigUrl() != null) {
-          builder.setConfiguration(
-              new DefaultConfigurationBuilder()
-                  .build(configurationFOP.getConfigUrl().openStream()));
-        }
-      }
-
-      final FopFactory factory = builder.build();
-      final FOUserAgent agent =
-          configurationFOP.getAgent() != null
-              ? configurationFOP.getAgent()
-              : factory.newFOUserAgent();
-
-      if (configurationFOP.getEventListener() != null) {
-        agent
-            .getEventBroadcaster()
-            .addEventListener(e -> configurationFOP.getEventListener().accept(e));
-      }
-
-      filter.setContentHandler(
-          factory
-              .newFop(
-                  configurationFOP.getFormat(),
-                  agent,
-                  configurationFOP.getOutputFile() != null
-                      ? new FileOutputStream(configurationFOP.getOutputFile())
-                      : out)
-              .getDefaultHandler());
-
-      filter.parse(source);
-    } catch (Exception e) {
-      throw new GeneralException(e);
-    }
+  private static boolean isHelp(final String[] args) {
+    return stream(args).anyMatch(s -> "-h".equals(s) || "--help".equals(s));
   }
 
   @SuppressWarnings("squid:S106") // Not logging.
   public static void main(final String[] args) {
+    if (isHelp(args)) {
+      usage(0);
+    }
+
+    final String[] options = nonFopOptions(args);
+    final Configuration configuration = new Configuration(options); // Modifies the array.
+    final String[] remainingOptions =
+        stream(options).filter(Objects::nonNull).toArray(String[]::new);
+
+    if (remainingOptions.length > 1) {
+      usage(1);
+    }
+
     try {
-      final ConfigurationFOP configurationFOP = new ConfigurationFOP(args);
-      final Configuration configuration = new Configuration(args);
-      URL url = null;
-
-      for (int i = 0; i < args.length; ++i) {
-        if (args[i] != null) {
-          if (args[i].equals("-h")) {
-            usage(0);
-          }
-
-          if (url != null) {
-            usage(1);
-          }
-
-          url = createUrl(args[i]);
-        }
-      }
+      final ConfigurationFOP configurationFOP = new ConfigurationFOP(fopOptions(args));
+      final URL url = remainingOptions.length == 1 ? createUrl(remainingOptions[0]) : null;
+      final Supplier<String> tryUrl = () -> url != null ? url.toString() : "";
 
       configuration
           .getParameters()
@@ -242,7 +182,7 @@ public class CSSToFOP {
               "base-url",
               configuration.getBaseUrl() != null
                   ? configuration.getBaseUrl().toString()
-                  : (url != null ? url.toString() : ""));
+                  : tryUrl.get());
 
       if (configuration.getBaseUrl() == null) {
         configuration.setBaseUrl(url);
@@ -258,8 +198,40 @@ public class CSSToFOP {
       usage(1);
     } catch (Exception e) {
       getGlobal().severe(e.getMessage());
-      net.pincette.util.Util.printStackTrace(e);
+      printStackTrace(e);
     }
+  }
+
+  private static String[] nonFopOptions(final String[] args) {
+    return stream(args).takeWhile(CSSToFOP::notFop).toArray(String[]::new);
+  }
+
+  private static boolean notFop(final String s) {
+    return !"-fop".equals(s);
+  }
+
+  private static OutputStream output(
+      final OutputStream out, final ConfigurationFOP configurationFOP) {
+    return ofNullable(configurationFOP.getOutputFile())
+        .flatMap(file -> tryToGetRethrow(() -> new FileOutputStream(file)))
+        .map(OutputStream.class::cast)
+        .orElse(out);
+  }
+
+  private static XMLFilter preprocessor(final XMLFilter parent, final Configuration configuration) {
+    return ofNullable(configuration.getPreprocessors())
+        .flatMap(p -> tryToGetRethrow(() -> createPreprocessorFilter(p, parent)))
+        .orElse(parent);
+  }
+
+  private static InputSource source(final InputStream in, final Configuration configuration) {
+    final InputSource source = new InputSource(in);
+
+    if (configuration.getBaseUrl() != null) {
+      source.setSystemId(configuration.getBaseUrl().toString());
+    }
+
+    return source;
   }
 
   @SuppressWarnings("squid:S106") // Not logging.
@@ -270,20 +242,5 @@ public class CSSToFOP {
     System.err.println();
     printUserAgentParameters(System.err);
     System.exit(code);
-  }
-
-  private static final class CustomResolver implements ResourceResolver {
-    @Override
-    public OutputStream getOutputStream(URI uri) throws IOException {
-      return new FileOutputStream(new File(uri));
-    }
-
-    @Override
-    public Resource getResource(URI uri) throws IOException {
-      return new Resource(
-          "resource".equals(uri.getScheme())
-              ? CSSToFOP.class.getResourceAsStream(uri.getPath())
-              : uri.toURL().openStream());
-    }
   }
 }

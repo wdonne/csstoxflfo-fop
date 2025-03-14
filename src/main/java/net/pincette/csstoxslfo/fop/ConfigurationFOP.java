@@ -1,10 +1,13 @@
 package net.pincette.csstoxslfo.fop;
 
-import static net.pincette.util.Array.append;
+import static java.util.Arrays.stream;
+import static java.util.stream.Stream.concat;
+import static net.pincette.util.Util.tryToDoRethrow;
 
 import java.io.File;
 import java.net.URL;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import org.apache.fop.apps.FOPException;
 import org.apache.fop.apps.FOUserAgent;
 import org.apache.fop.cli.CommandLineOptions;
@@ -13,7 +16,7 @@ import org.apache.fop.events.Event;
 /**
  * FOP specific configuration parameters.
  *
- * @author Werner Donn\u00e9
+ * @author Werner Donné
  */
 public class ConfigurationFOP {
   private FOUserAgent agent;
@@ -27,37 +30,19 @@ public class ConfigurationFOP {
 
   /** Initializes from FOP command-line parameters. */
   public ConfigurationFOP(final String[] args) {
-    String[] fopOptions = null;
-
-    for (int i = 0; i < args.length; ++i) {
-      if ("-fop".equals(args[i])) {
-        args[i] = null;
-        fopOptions = new String[args.length - ++i];
-
-        for (int j = 0; i < args.length; args[i] = null, ++i, ++j) {
-          fopOptions[j] = args[i];
-          args[i] = null;
-        }
-      }
-    }
-
     final FopCommandLine options = new FopCommandLine();
 
-    try {
-      options.parse(
-          fopOptions != null
-              ? append(fopOptions, new String[] {"-fo", "-"})
-              : new String[] {"-fo", "-"});
-    } catch (Exception e) {
-      throw new IllegalArgumentException(e);
-    }
+    tryToDoRethrow(
+        () -> options.parse(concat(stream(args), Stream.of("-fo", "-")).toArray(String[]::new)));
 
     setAgent(options.getFOUserAgent());
     setConfigFile(options.getUserConfigFile());
     setOutputFile(options.getOutputFile());
   }
 
-  /** @see ConfigurationFOP#setAgent */
+  /**
+   * @see ConfigurationFOP#setAgent
+   */
   public FOUserAgent getAgent() {
     return agent;
   }
@@ -67,7 +52,9 @@ public class ConfigurationFOP {
     this.agent = agent;
   }
 
-  /** @see ConfigurationFOP#setConfigFile */
+  /**
+   * @see ConfigurationFOP#setConfigFile
+   */
   public File getConfigFile() {
     return configFile;
   }
@@ -77,7 +64,9 @@ public class ConfigurationFOP {
     this.configFile = configFile;
   }
 
-  /** @see ConfigurationFOP#setConfigUrl */
+  /**
+   * @see ConfigurationFOP#setConfigUrl
+   */
   public URL getConfigUrl() {
     return configUrl;
   }
@@ -95,7 +84,9 @@ public class ConfigurationFOP {
     this.eventListener = eventListener;
   }
 
-  /** @see ConfigurationFOP#setFormat */
+  /**
+   * @see ConfigurationFOP#setFormat
+   */
   public String getFormat() {
     return format != null ? format : "application/pdf";
   }
@@ -105,7 +96,9 @@ public class ConfigurationFOP {
     this.format = format;
   }
 
-  /** @see ConfigurationFOP#setOutputFile */
+  /**
+   * @see ConfigurationFOP#setOutputFile
+   */
   public File getOutputFile() {
     return outputFile;
   }
