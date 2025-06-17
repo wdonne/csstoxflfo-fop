@@ -1,5 +1,6 @@
 package net.pincette.csstoxslfo.fop;
 
+import static java.lang.System.getenv;
 import static java.util.Arrays.stream;
 import static java.util.Optional.ofNullable;
 import static java.util.logging.Logger.getGlobal;
@@ -10,6 +11,7 @@ import static net.pincette.csstoxslfo.Util.printCommonUsage;
 import static net.pincette.csstoxslfo.Util.printUserAgentParameters;
 import static net.pincette.util.ImmutableBuilder.create;
 import static net.pincette.util.StreamUtil.tail;
+import static net.pincette.util.Util.getParent;
 import static net.pincette.util.Util.printStackTrace;
 import static net.pincette.util.Util.tryToDoRethrow;
 import static net.pincette.util.Util.tryToGetRethrow;
@@ -24,10 +26,13 @@ import java.net.URL;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
+import javax.xml.stream.XMLOutputFactory;
 import net.pincette.csstoxslfo.CSSToXSLFOFilter;
 import net.pincette.csstoxslfo.Configuration;
 import net.pincette.function.SideEffect;
 import net.pincette.xml.sax.ProtectEventHandlerFilter;
+import net.pincette.xml.sax.Tee;
+import net.pincette.xml.stream.EventWriterContentHandler;
 import org.apache.fop.apps.FOUserAgent;
 import org.apache.fop.apps.FopFactory;
 import org.apache.fop.apps.FopFactoryBuilder;
@@ -43,6 +48,8 @@ import org.xml.sax.XMLFilter;
  * @author Werner Donné
  */
 public class CSSToFOP {
+  private static final String DEBUG_FO_FILE = "DEBUG_FO_FILE";
+
   private static FOUserAgent agent(
       final ConfigurationFOP configurationFOP, final FopFactory factory) {
     final FOUserAgent agent =
@@ -61,7 +68,7 @@ public class CSSToFOP {
 
   private static URI baseUri(final ConfigurationFOP configurationFOP) {
     return ofNullable(configurationFOP.getConfigUrl())
-        .flatMap(u -> tryToGetRethrow(u::toURI))
+        .flatMap(u -> tryToGetRethrow(() -> new URI(getParent(u.toString(), "/"))))
         .orElseGet(
             () ->
                 ofNullable(configurationFOP.getConfigFile())
@@ -121,7 +128,8 @@ public class CSSToFOP {
                 contentHandler(out, configurationFOP, factory)
                     .map(
                         c ->
-                            SideEffect.<XMLFilter>run(() -> filter.setContentHandler(c))
+                            SideEffect.<XMLFilter>run(
+                                    () -> filter.setContentHandler(prepareContentHandler(c)))
                                 .andThenGet(() -> filter)))
         .ifPresent(filter -> tryToDoRethrow(() -> filter.parse(source(in, configuration))));
   }
@@ -218,6 +226,13 @@ public class CSSToFOP {
         .orElse(out);
   }
 
+  private static ContentHandler prepareContentHandler(final ContentHandler handler) {
+    return ofNullable(getenv(DEBUG_FO_FILE))
+        .map(CSSToFOP::writer)
+        .map(w -> (ContentHandler) new Tee(new ContentHandler[] {handler, w}))
+        .orElse(handler);
+  }
+
   private static XMLFilter preprocessor(final XMLFilter parent, final Configuration configuration) {
     return ofNullable(configuration.getPreprocessors())
         .flatMap(p -> tryToGetRethrow(() -> createPreprocessorFilter(p, parent)))
@@ -242,5 +257,14 @@ public class CSSToFOP {
     System.err.println();
     printUserAgentParameters(System.err);
     System.exit(code);
+  }
+
+  private static ContentHandler writer(final String file) {
+    return tryToGetRethrow(
+            () ->
+                new EventWriterContentHandler(
+                    XMLOutputFactory.newDefaultFactory()
+                        .createXMLEventWriter(new FileOutputStream(file))))
+        .orElse(null);
   }
 }
