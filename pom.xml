@@ -6,13 +6,45 @@
   <groupId>net.pincette</groupId>
   <artifactId>csstoxslfo-fop</artifactId>
   <packaging>jar</packaging>
-  <version>2.2.1</version>
+  <version>2.2.2</version>
   <name>csstoxslfo-fop</name>
   <description>Integration of CSSToXSLFO with Apache FOP</description>
+  <url>https://github.com/wdonne/csstoxslfo-fop</url>
+
+  <organization>
+    <name>Pincette</name>
+    <url>https://pincette.net</url>
+  </organization>
+
+  <scm>
+    <url>https://github.com/wdonne/csstoxslfo-fop</url>
+    <connection>scm:git@github.com:wdonne/csstoxslfo-fop.git</connection>
+    <developerConnection>scm:git@github.com:wdonne/csstoxslfo-fop.git
+    </developerConnection>
+  </scm>
+
+  <developers>
+    <developer>
+      <id>wdonne</id>
+      <name>Werner Donné</name>
+      <email>werner.donne@pincette.net</email>
+      <url>https://pincette.net</url>
+      <organization>Pincette</organization>
+      <organizationUrl>https://pincette.net</organizationUrl>
+    </developer>
+  </developers>
+
+  <licenses>
+    <license>
+      <name>BSD-style</name>
+      <url>https://www.opensource.org/licenses/bsd-license.php</url>
+      <distribution>repo</distribution>
+    </license>
+  </licenses>
 
   <properties>
-    <maven.compiler.target>17</maven.compiler.target>
-    <maven.compiler.source>17</maven.compiler.source>
+    <maven.compiler.target>21</maven.compiler.target>
+    <maven.compiler.source>21</maven.compiler.source>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
   </properties>
 
@@ -20,7 +52,7 @@
     <dependency>
       <groupId>net.pincette</groupId>
       <artifactId>pincette-common</artifactId>
-      <version>2.5.3</version>
+      <version>2.5.5</version>
     </dependency>
     <dependency>
       <groupId>net.pincette</groupId>
@@ -30,7 +62,7 @@
     <dependency>
       <groupId>net.pincette</groupId>
       <artifactId>csstoxslfo</artifactId>
-      <version>2.2.1</version>
+      <version>2.2.2</version>
     </dependency>
     <dependency>
       <groupId>org.apache.xmlgraphics</groupId>
@@ -39,25 +71,35 @@
     </dependency>
   </dependencies>
 
-  <repositories>
-    <repository>
-      <id>pincette-releases</id>
-      <url>https://re.pincette.net/repo</url>
-      <releases>
-        <enabled>true</enabled>
-      </releases>
-      <snapshots>
-        <enabled>false</enabled>
-      </snapshots>
-    </repository>
-  </repositories>
-
   <build>
     <plugins>
       <plugin>
+        <groupId>org.sonatype.central</groupId>
+        <artifactId>central-publishing-maven-plugin</artifactId>
+        <version>0.8.0</version>
+        <extensions>true</extensions>
+        <configuration>
+          <publishingServerId>central</publishingServerId>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-gpg-plugin</artifactId>
+        <version>3.2.8</version>
+        <executions>
+          <execution>
+            <id>sign-artifacts</id>
+            <phase>verify</phase>
+            <goals>
+              <goal>sign</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>
-        <version>3.6.0</version>
+        <version>3.6.1</version>
         <executions>
           <execution>
             <phase>package</phase>
